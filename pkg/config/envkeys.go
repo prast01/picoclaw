@@ -43,15 +43,26 @@ const (
 	EnvGatewayHost = "PICOCLAW_GATEWAY_HOST"
 )
 
+const DefaultPicacyuhHome = ".picacyuh"
+
 func GetHome() string {
-	homePath, _ := os.UserHomeDir()
+	if picacyuhHome := os.Getenv("PICACYUH_HOME"); picacyuhHome != "" {
+		return picacyuhHome
+	}
 	if picoclawHome := os.Getenv(EnvHome); picoclawHome != "" {
-		homePath = picoclawHome
-	} else if homePath != "" {
-		homePath = filepath.Join(homePath, pkg.DefaultPicoClawHome)
+		return picoclawHome
 	}
+	homePath, _ := os.UserHomeDir()
 	if homePath == "" {
-		homePath = "."
+		return "."
 	}
-	return homePath
+	picacyuhDir := filepath.Join(homePath, DefaultPicacyuhHome)
+	if info, err := os.Stat(picacyuhDir); err == nil && info.IsDir() {
+		return picacyuhDir
+	}
+	picoclawDir := filepath.Join(homePath, pkg.DefaultPicoClawHome)
+	if info, err := os.Stat(picoclawDir); err == nil && info.IsDir() {
+		return picoclawDir
+	}
+	return picacyuhDir
 }

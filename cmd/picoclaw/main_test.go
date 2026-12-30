@@ -18,10 +18,10 @@ func TestNewPicoclawCommand(t *testing.T) {
 
 	require.NotNil(t, cmd)
 
-	short := fmt.Sprintf("%s PicoClaw — personal AI assistant", internal.Logo)
+	short := fmt.Sprintf("%s Picacyuh — personal AI assistant", internal.Logo)
 	longHas := strings.Contains(cmd.Long, config.FormatVersion())
 
-	assert.Equal(t, "picoclaw", cmd.Use)
+	assert.Equal(t, "picacyuh", cmd.Use)
 	assert.Equal(t, short, cmd.Short)
 	assert.True(t, longHas)
 
@@ -42,6 +42,7 @@ func TestNewPicoclawCommand(t *testing.T) {
 		"config",
 		"cron",
 		"gateway",
+		"install",
 		"migrate",
 		"model",
 		"onboard",

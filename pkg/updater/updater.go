@@ -696,13 +696,39 @@ func findBinaryInDir(dir, programName string) (string, error) {
 	return found, nil
 }
 
-// NewUpdateCommand returns a cobra command that triggers UpdateSelfFromRelease.
+// NewUpdateCommand returns a cobra command that triggers local binary update
+// (--from <path> or positional path) or UpdateSelfFromRelease.
 func NewUpdateCommand(binaryName string) *cobra.Command {
-	var urlStr, platform, arch string
+	var urlStr, platform, arch, fromPath string
 	cmd := &cobra.Command{
-		Use:   "update",
-		Short: "Check and apply updates from GitHub releases",
+		Use:   "update [local-binary-path]",
+		Short: "Check and apply updates from a local binary or GitHub releases",
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			localPath := strings.TrimSpace(fromPath)
+			if localPath == "" && len(args) == 1 {
+				localPath = strings.TrimSpace(args[0])
+			}
+			if localPath != "" {
+				exePath, err := os.Executable()
+				if err != nil {
+					return fmt.Errorf("failed to resolve current binary path: %w", err)
+				}
+				if resolved, err := filepath.EvalSymlinks(exePath); err == nil {
+					exePath = resolved
+				}
+				serviceName := binaryName + "-gateway.service"
+				fmt.Printf("Updating %s from %s ...\n", exePath, localPath)
+				if err := ApplyLocalBinaryUpdate(LocalUpdateOptions{
+					SrcPath:     localPath,
+					TargetPath:  exePath,
+					ServiceName: serviceName,
+				}); err != nil {
+					return err
+				}
+				fmt.Println("Update succeeded (backup cleaned up).")
+				return nil
+			}
 			if platform == "" {
 				platform = runtime.GOOS
 			}
@@ -717,6 +743,7 @@ func NewUpdateCommand(binaryName string) *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&fromPath, "from", "", "Path to a local binary to install atomically (near-zero downtime)")
 	cmd.Flags().StringVarP(&urlStr, "url", "u", "", "Direct URL to download release asset or release page")
 	cmd.Flags().StringVar(&platform, "platform", "", "Target platform (default: runtime.GOOS)")
 	cmd.Flags().StringVar(&arch, "arch", "", "Target arch (default: runtime.GOARCH)")

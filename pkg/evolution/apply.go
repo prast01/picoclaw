@@ -51,6 +51,9 @@ func (a *Applier) applyDraftWithRollback(
 	if validateErr := skills.ValidateSkillName(draft.TargetSkillName); validateErr != nil {
 		return nil, validateErr
 	}
+	if review := ReviewDraft(draft); review.Status == DraftStatusQuarantined {
+		return nil, fmt.Errorf("draft quarantined by safety review: %s", strings.Join(review.Findings, "; "))
+	}
 
 	existingBody, backupPath, hadOriginal, err := a.backupCurrentSkill(workspace, draft.TargetSkillName)
 	if err != nil {
@@ -83,6 +86,119 @@ func (a *Applier) applyDraftWithRollback(
 	return func() error {
 		return a.rollbackSkill(skillPath, backupPath, hadOriginal)
 	}, nil
+}
+
+// RollbackLatestBackup restores the most recent backed-up SKILL.md for
+// skillName in workspace and returns the backup path used.
+func (a *Applier) RollbackLatestBackup(workspace, skillName string) (string, error) {
+	if err := skills.ValidateSkillName(skillName); err != nil {
+		return "", err
+	}
+	skillBackupRoot := filepath.Join(a.paths.BackupsDir, workspaceScopeDir(workspace), skillName)
+	entries, err := os.ReadDir(skillBackupRoot)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", fmt.Errorf("no backups found for skill %q", skillName)
+		}
+		return "", err
+	}
+
+	latestName := ""
+	latestPath := ""
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		candidate := filepath.Join(skillBackupRoot, entry.Name(), "SKILL.md")
+		if info, statErr := os.Stat(candidate); statErr == nil && !info.IsDir() {
+			if entry.Name() > latestName {
+				latestName = entry.Name()
+				latestPath = candidate
+			}
+		}
+	}
+	if latestPath == "" {
+		return "", fmt.Errorf("no backups found for skill %q", skillName)
+	}
+
+	data, err := os.ReadFile(latestPath)
+	if err != nil {
+		return "", err
+	}
+	skillDir := filepath.Join(workspace, "skills", skillName)
+	if err := os.MkdirAll(skillDir, 0o755); err != nil {
+		return "", err
+	}
+	skillPath := filepath.Join(skillDir, "SKILL.md")
+	if err := fileutil.WriteFileAtomic(skillPath, data, 0o644); err != nil {
+		return "", err
+	}
+	return latestPath, nil
+}
+
+// ApproveAndApplyDraft applies a candidate draft after re-running safety review
+// and persists its status as accepted in skill-drafts.json.
+func ApproveAndApplyDraft(ctx context.Context, workspace string, paths Paths, draftID string) (SkillDraft, error) {
+	store := NewStore(paths)
+	drafts, err := store.LoadDrafts()
+	if err != nil {
+		return SkillDraft{}, err
+	}
+	idx := -1
+	for i, d := range drafts {
+		if d.ID == draftID {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return SkillDraft{}, fmt.Errorf("draft %q not found", draftID)
+	}
+	draft := drafts[idx]
+	if draft.Status != DraftStatusCandidate {
+		return draft, fmt.Errorf("draft %q is %s, not candidate", draftID, draft.Status)
+	}
+	if err := NewApplier(paths, nil).ApplyDraft(ctx, workspace, draft); err != nil {
+		return draft, err
+	}
+	draft.Status = DraftStatusAccepted
+	draft.ReviewNotes = append(draft.ReviewNotes, "approved and applied via interactive review")
+	drafts[idx] = draft
+	if err := store.SaveDrafts(drafts); err != nil {
+		return draft, err
+	}
+	return draft, nil
+}
+
+// RejectDraft marks a draft as quarantined with a user-rejection note so it is
+// not applied later.
+func RejectDraft(paths Paths, draftID string) (SkillDraft, error) {
+	store := NewStore(paths)
+	drafts, err := store.LoadDrafts()
+	if err != nil {
+		return SkillDraft{}, err
+	}
+	idx := -1
+	for i, d := range drafts {
+		if d.ID == draftID {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return SkillDraft{}, fmt.Errorf("draft %q not found", draftID)
+	}
+	draft := drafts[idx]
+	if draft.Status == DraftStatusAccepted {
+		return draft, fmt.Errorf("draft %q is already accepted", draftID)
+	}
+	draft.Status = DraftStatusQuarantined
+	draft.ReviewNotes = append(draft.ReviewNotes, "rejected by user")
+	drafts[idx] = draft
+	if err := store.SaveDrafts(drafts); err != nil {
+		return draft, err
+	}
+	return draft, nil
 }
 
 func (a *Applier) backupCurrentSkill(

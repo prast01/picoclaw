@@ -14,9 +14,9 @@ The apply path validates generated `SKILL.md` content before writing. Invalid dr
 
 Evolution creates a persistent feedback loop: user input can become a task record, task records can be clustered into an LLM-generated draft, and an accepted draft can become `SKILL.md` content that is loaded into future agent prompts. Treat generated skill content as prompt-sensitive material, especially in `apply` mode.
 
-The current local scanner is a narrow guardrail, not a complete safety boundary. It rejects structurally invalid drafts and a small set of obvious secret-like substrings, but it does not reliably detect prompt injection, unsafe instructions, or every form of sensitive data. Use `observe` or `draft` when human review is required before skill changes reach disk.
+The local draft review scanner (`pkg/evolution/draft_review.go`) rejects structurally invalid drafts, secret/key material, destructive shell commands (e.g., `rm -rf`, `find -delete`, `mkfs`, `dd if=`, `git reset --hard`, `git clean -f`), pipe-to-shell RCE patterns, and common prompt-injection or safety-bypass instructions. `Applier.ApplyDraft` enforces `ReviewDraft` again before writing to disk, so quarantined drafts cannot be applied directly. Use `observe` or `draft` when human review is required before skill changes reach disk.
 
-In `apply` mode, accepted drafts can update workspace skills automatically. Existing skills are backed up before replacement, but recovery is manual: an operator must restore the desired backup if an applied skill should be rolled back.
+In `apply` mode, accepted drafts can update workspace skills automatically. Existing skills are backed up before replacement, and operators can inspect status/drafts or restore the latest backup from chat using `/evo status`, `/evo drafts`, and `/evo rollback <skill>` (`pkg/commands/cmd_evo.go`).
 
 ## Modes
 

@@ -87,6 +87,9 @@ type TelegramChannel struct {
 	mediaGroupMu    sync.Mutex
 	mediaGroups     map[string]*telegramMediaGroup
 	mediaGroupDelay time.Duration
+
+	evoWorkspace string
+	evoStateDir  string
 }
 
 type telegramMediaGroup struct {
@@ -218,6 +221,9 @@ func (c *TelegramChannel) Start(ctx context.Context) error {
 	bh.HandleCallbackQuery(func(ctx *th.Context, query telego.CallbackQuery) error {
 		if strings.HasPrefix(query.Data, navCallbackPrefix) {
 			return c.handleNavCallback(ctx, query)
+		}
+		if strings.HasPrefix(query.Data, evoCallbackApprovePrefix) || strings.HasPrefix(query.Data, evoCallbackRejectPrefix) {
+			return c.handleEvoDraftCallback(ctx, query)
 		}
 		return c.handleApprovalCallback(ctx, query)
 	}, th.AnyCallbackQueryWithMessage())

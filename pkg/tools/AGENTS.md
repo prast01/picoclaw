@@ -51,18 +51,22 @@ Parent: `pkg/AGENTS.md`.
 - Inline tool output budgeting (`pkg/tools/result_budget.go`) scales dynamically from
   `ToolContextWindow(ctx)` (~15% per result clamped 4–64 KiB; ~30% per turn clamped
   16–128 KiB), honors `tools.exec.max_output_chars` and `tools.read_file.max_lines`,
-  spills oversized outputs to `<workspace>/.artifacts/` (`0700`/`0600`), and returns
-  UTF-8-safe head+tail previews.
+  spills oversized outputs to `<workspace>/.artifacts/` (`0700`/`0600`, auto-pruned
+  best-effort at 7 days / 100 `tool-*.txt` files), and returns UTF-8-safe head+tail previews.
 - Foreground `exec` UX (`pkg/tools/shell_env.go`, `pkg/tools/shell.go`) strips ANSI
   CSI/OSC escapes, appends non-error `exitNote` hints for `grep`/`rg`/`diff`/`test`/`[`
   exit code `1`, sanitizes child env via an allowlist omitting secret-named vars, and
   persists per-session `cwd` on Unix via a stripped `pwd -P` marker (workspace-checked).
 - Shell AST risk classifier & approval (`pkg/tools/shell_ast.go`, `pkg/tools/exec_approval.go`):
   uses pure-Go `mvdan.cc/sh/v3 v3.15.0` to classify commands (`RiskSafe`/`RiskUnknown`/
-  `RiskHighRisk`/`RiskBlocked`) and normalize ANSI-C quotes, backslash escapes, and `$IFS`.
-  `tools.exec.unknown_command_policy` defaults to `"block"`; `"ask"` requests interactive
-  approval via `ApprovalRequester` with sender verification and `[10, 300]`s timeout,
-  failing closed when no interactive channel is available.
+  `RiskHighRisk`/`RiskBlocked`), normalize ANSI-C quotes, backslash escapes, and `$IFS`,
+  flag destructive `find`/`git branch` flags and non-`/dev/null` output redirections, and
+  keep script interpreters/network fetchers (`python`, `python3`, `node`, `curl`, `wget`)
+  as `RiskUnknown`. Enforced in both `"block"` (default; blocks `RiskBlocked` and
+  `RiskHighRisk` unless explicitly matched per call by `custom_allow_patterns`) and `"ask"`
+  (interactive approval via `ApprovalRequester` with sender verification, `[10, 300]`s
+  timeout, and per-AST-call `Always` grant verification via
+  `allNonSafeCallsHaveAlwaysGrant`, failing closed when no interactive channel is available).
 
 ## Work Guidance
 

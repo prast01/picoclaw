@@ -83,11 +83,6 @@ var safeASTExecutables = map[string]struct{}{
 	"basename": {},
 	"realpath": {},
 	"readlink": {},
-	"python3": {},
-	"python":  {},
-	"node":    {},
-	"curl":    {},
-	"wget":    {},
 }
 
 var safeGoSubcommands = map[string]struct{}{
@@ -190,6 +185,8 @@ func ClassifyShellCommandAST(command string) ASTClassification {
 					res.raise(RiskHighRisk, "pipe to shell interpreter detected")
 				}
 			}
+		case *syntax.Redirect:
+			classifyRedirect(n, &res)
 		case *syntax.CallExpr:
 			classifyCallExpr(n, &res)
 		}
@@ -266,6 +263,96 @@ func allNonSafeCallsMatchCustomAllow(command string, patterns []*regexp.Regexp) 
 	return sawNonSafe && allAllowed
 }
 
+// allNonSafeCallsHaveAlwaysGrant returns true iff at least one non-safe CallExpr
+// exists, no CallExpr is RiskBlocked or RiskHighRisk, and every non-safe CallExpr
+// is covered by an active Always grant in coord.
+func allNonSafeCallsHaveAlwaysGrant(command string, coord *ApprovalCoordinator, sessionKey, scope string) bool {
+	if coord == nil || sessionKey == "" {
+		return false
+	}
+	trimmed := strings.TrimSpace(command)
+	if trimmed == "" {
+		return false
+	}
+
+	parser := syntax.NewParser(syntax.Variant(syntax.LangBash))
+	prog, err := parser.Parse(strings.NewReader(trimmed), "exec")
+	if err != nil {
+		return false
+	}
+
+	sawNonSafe := false
+	allGranted := true
+
+	syntax.Walk(prog, func(node syntax.Node) bool {
+		if !allGranted {
+			return false
+		}
+		if redir, ok := node.(*syntax.Redirect); ok {
+			var r ASTClassification
+			classifyRedirect(redir, &r)
+			if r.Risk >= RiskHighRisk {
+				allGranted = false
+				return false
+			}
+			return true
+		}
+		call, ok := node.(*syntax.CallExpr)
+		if !ok || len(call.Args) == 0 {
+			return true
+		}
+
+		var single ASTClassification
+		classifyCallExpr(call, &single)
+		if single.Risk == RiskSafe {
+			return true
+		}
+		if single.Risk != RiskUnknown {
+			allGranted = false
+			return false
+		}
+
+		sawNonSafe = true
+		exe := strings.ToLower(filepath.Base(normalizeASTWord(call.Args[0])))
+		if exe == "" || strings.Contains(exe, "$") || !coord.HasAlwaysGrant(sessionKey, exe, scope) {
+			allGranted = false
+			return false
+		}
+		return true
+	})
+
+	return sawNonSafe && allGranted
+}
+
+func classifyRedirect(r *syntax.Redirect, res *ASTClassification) {
+	if r == nil || r.Word == nil {
+		return
+	}
+	switch r.Op {
+	case syntax.RdrOut, syntax.ClbOut, syntax.RdrAll, syntax.RdrInOut:
+		target := normalizeASTWord(r.Word)
+		if isSafeRedirectTarget(target) {
+			return
+		}
+		res.raise(RiskHighRisk, fmt.Sprintf("file overwrite/truncate redirection to %s", target))
+	case syntax.AppOut, syntax.AppAll:
+		target := normalizeASTWord(r.Word)
+		if isSafeRedirectTarget(target) {
+			return
+		}
+		res.raise(RiskUnknown, fmt.Sprintf("file append redirection to %s", target))
+	}
+}
+
+func isSafeRedirectTarget(target string) bool {
+	switch strings.TrimSpace(target) {
+	case "/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty":
+		return true
+	default:
+		return false
+	}
+}
+
 func isShellSink(stmt *syntax.Stmt) bool {
 	if stmt == nil || stmt.Cmd == nil {
 		return false
@@ -335,11 +422,30 @@ func classifyCallExpr(call *syntax.CallExpr, res *ASTClassification) {
 		res.raise(RiskUnknown, "unknown go subcommand")
 		return
 	}
+	if exe == "find" {
+		for _, a := range args {
+			switch a {
+			case "-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls":
+				res.raise(RiskHighRisk, fmt.Sprintf("destructive or exec find flag: %s", a))
+				return
+			}
+		}
+		return
+	}
 	if exe == "git" {
 		if len(args) > 0 {
 			sub := args[0]
 			if sub == "push" || sub == "reset" || sub == "clean" {
 				res.raise(RiskHighRisk, fmt.Sprintf("high-risk git command: git %s", sub))
+				return
+			}
+			if sub == "branch" {
+				for _, a := range args[1:] {
+					if a == "-D" || a == "-d" || a == "--delete" || a == "-f" || a == "--force" {
+						res.raise(RiskHighRisk, fmt.Sprintf("high-risk git branch flag: %s", a))
+						return
+					}
+				}
 				return
 			}
 			if _, ok := safeGitSubcommands[sub]; ok {

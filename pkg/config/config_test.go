@@ -1532,10 +1532,10 @@ func TestToolsConfig_GetFilterMinLength(t *testing.T) {
 	}
 }
 
-func TestDefaultConfig_CronAllowCommandEnabled(t *testing.T) {
+func TestDefaultConfig_CronAllowCommandDisabled(t *testing.T) {
 	cfg := DefaultConfig()
-	if !cfg.Tools.Cron.AllowCommand {
-		t.Fatal("DefaultConfig().Tools.Cron.AllowCommand should be true")
+	if cfg.Tools.Cron.AllowCommand {
+		t.Fatal("DefaultConfig().Tools.Cron.AllowCommand should be false")
 	}
 }
 
@@ -1589,7 +1589,7 @@ func TestLoadConfig_ExecAllowRemoteDefaultsTrueWhenUnset(t *testing.T) {
 	}
 }
 
-func TestLoadConfig_CronAllowCommandDefaultsTrueWhenUnset(t *testing.T) {
+func TestLoadConfig_CronAllowCommandDefaultsFalseWhenUnset(t *testing.T) {
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "config.json")
 	if err := os.WriteFile(
@@ -1604,8 +1604,8 @@ func TestLoadConfig_CronAllowCommandDefaultsTrueWhenUnset(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig() error: %v", err)
 	}
-	if !cfg.Tools.Cron.AllowCommand {
-		t.Fatal("tools.cron.allow_command should remain true when unset in config file")
+	if cfg.Tools.Cron.AllowCommand {
+		t.Fatal("tools.cron.allow_command should default to false when unset in config file")
 	}
 }
 

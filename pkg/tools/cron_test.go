@@ -131,6 +131,7 @@ func TestCronTool_CommandBlockedFromRemoteChannel(t *testing.T) {
 
 func TestCronTool_CommandAllowedFromRemoteChannelAllowlist(t *testing.T) {
 	cfg := config.DefaultConfig()
+	cfg.Tools.Cron.AllowCommand = true
 	cfg.Tools.Cron.CommandAllowedRemotes = []string{"telegram"}
 
 	tool := newTestCronToolWithConfig(t, cfg)
@@ -149,6 +150,7 @@ func TestCronTool_CommandAllowedFromRemoteChannelAllowlist(t *testing.T) {
 
 func TestCronTool_CommandAllowedFromRemoteChatIDAllowlist(t *testing.T) {
 	cfg := config.DefaultConfig()
+	cfg.Tools.Cron.AllowCommand = true
 	cfg.Tools.Cron.CommandAllowedRemotes = []string{" telegram:1234567890 "}
 
 	tool := newTestCronToolWithConfig(t, cfg)
@@ -167,6 +169,7 @@ func TestCronTool_CommandAllowedFromRemoteChatIDAllowlist(t *testing.T) {
 
 func TestCronTool_CommandAllowedFromRemoteWildcardAllowlist(t *testing.T) {
 	cfg := config.DefaultConfig()
+	cfg.Tools.Cron.AllowCommand = true
 	cfg.Tools.Cron.CommandAllowedRemotes = []string{"*"}
 
 	tool := newTestCronToolWithConfig(t, cfg)
@@ -270,7 +273,9 @@ func TestCronTool_AllowCommandDoesNotBypassRemoteAllowlist(t *testing.T) {
 }
 
 func TestCronTool_CommandDoesNotRequireConfirmByDefault(t *testing.T) {
-	tool := newTestCronTool(t)
+	cfg := config.DefaultConfig()
+	cfg.Tools.Cron.AllowCommand = true
+	tool := newTestCronToolWithConfig(t, cfg)
 	ctx := WithToolContext(context.Background(), "cli", "direct")
 	result := tool.Execute(ctx, map[string]any{
 		"action":     "add",
@@ -354,7 +359,9 @@ func TestCronTool_CommandBlockedWhenExecDisabled(t *testing.T) {
 
 // TestCronTool_CommandAllowedFromInternalChannel verifies command scheduling works from internal channels
 func TestCronTool_CommandAllowedFromInternalChannel(t *testing.T) {
-	tool := newTestCronTool(t)
+	cfg := config.DefaultConfig()
+	cfg.Tools.Cron.AllowCommand = true
+	tool := newTestCronToolWithConfig(t, cfg)
 	ctx := WithToolContext(context.Background(), "cli", "direct")
 	result := tool.Execute(ctx, map[string]any{
 		"action":          "add",
@@ -1228,7 +1235,9 @@ func TestCronTool_ExecuteJobSkipsWhenMessageToolAlreadySent(t *testing.T) {
 }
 
 func TestCronTool_ExecuteJobRunsCommand(t *testing.T) {
-	tool := newTestCronToolWithConfig(t, config.DefaultConfig())
+	cfg := config.DefaultConfig()
+	cfg.Tools.Cron.AllowCommand = true
+	tool := newTestCronToolWithConfig(t, cfg)
 	job := &cron.CronJob{}
 	job.Payload.Channel = "cli"
 	job.Payload.To = "direct"

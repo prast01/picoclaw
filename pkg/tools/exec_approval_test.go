@@ -135,3 +135,24 @@ func TestApprovalCoordinator_AlwaysGrantScopesAndExpiry(t *testing.T) {
 		t.Fatal("expected session-scoped grant to expire")
 	}
 }
+
+func TestAllNonSafeCallsHaveAlwaysGrant_PreventsChainBypass(t *testing.T) {
+	coord := NewApprovalCoordinator()
+	coord.GrantAlways("sess-1", "sed", "command", time.Minute)
+
+	if !allNonSafeCallsHaveAlwaysGrant("sed -n '1,5p' file.txt", coord, "sess-1", "command") {
+		t.Fatal("expected granted single unknown command to pass")
+	}
+	if !allNonSafeCallsHaveAlwaysGrant("cd /tmp && sed -n '1,5p' file.txt", coord, "sess-1", "command") {
+		t.Fatal("expected safe wrapper + granted unknown command to pass")
+	}
+	if allNonSafeCallsHaveAlwaysGrant("sed -n '1,5p' file.txt && python3 -c 'print(1)'", coord, "sess-1", "command") {
+		t.Fatal("chain with ungranted second unknown command MUST NOT bypass")
+	}
+	if allNonSafeCallsHaveAlwaysGrant("sed -n '1,5p' file.txt && rm old.txt", coord, "sess-1", "command") {
+		t.Fatal("chain with high-risk command MUST NOT bypass")
+	}
+	if allNonSafeCallsHaveAlwaysGrant("sed -n '1,5p' file.txt > out.txt", coord, "sess-1", "command") {
+		t.Fatal("command with overwrite redirection MUST NOT bypass")
+	}
+}

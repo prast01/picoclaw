@@ -385,9 +385,17 @@ func (t *ExecTool) executeRun(ctx context.Context, args map[string]any) *ToolRes
 		return ErrorResult(guardError)
 	}
 
-	// Evaluate AST risk classification when unknown_command_policy is configured
-	// to "ask" (default "block" relies on guardCommand above for compatibility).
-	if t.unknownCommandPolicy == "ask" {
+	// Evaluate AST risk classification for both "block" (default) and "ask".
+	if t.unknownCommandPolicy == "block" {
+		astRes := ClassifyShellCommandAST(command)
+		if astRes.Risk == RiskBlocked || astRes.Risk == RiskHighRisk {
+			if astRes.Risk == RiskHighRisk && t.matchesCustomAllow(command) {
+				// Explicit per-call custom_allow_patterns match overrides high_risk only.
+			} else {
+				return ErrorResult(fmt.Sprintf("Command blocked by safety guard (%s: %s)", astRes.Risk, astRes.Reason))
+			}
+		}
+	} else if t.unknownCommandPolicy == "ask" {
 		astRes := ClassifyShellCommandAST(command)
 		switch astRes.Risk {
 		case RiskBlocked:
@@ -398,8 +406,9 @@ func (t *ExecTool) executeRun(ctx context.Context, args map[string]any) *ToolRes
 			if t.matchesCustomAllow(command) {
 				break
 			}
-			// In-memory Always (TTL) grants apply strictly to RiskUnknown only.
-			if astRes.Risk == RiskUnknown && DefaultApprovalCoordinator.HasAlwaysGrant(sessionKey, exeName, t.approvalAlwaysScope) {
+			// In-memory Always (TTL) grants apply strictly to RiskUnknown only,
+			// verified per AST CallExpr so chaining cannot bypass approval.
+			if astRes.Risk == RiskUnknown && allNonSafeCallsHaveAlwaysGrant(command, DefaultApprovalCoordinator, sessionKey, t.approvalAlwaysScope) {
 				break
 			}
 			requester := ExecApprovalRequesterFromContext(ctx)

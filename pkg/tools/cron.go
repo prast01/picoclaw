@@ -41,7 +41,7 @@ func NewCronTool(
 	cronService *cron.CronService, executor JobExecutor, msgBus *bus.MessageBus, workspace string, restrict bool,
 	execTimeout time.Duration, config *config.Config,
 ) (*CronTool, error) {
-	allowCommand := true
+	allowCommand := false
 	execEnabled := true
 	var commandAllowedRemotes []string
 	if config != nil {

@@ -28,6 +28,7 @@ func TestShellTool_TimeoutKillsChildProcess(t *testing.T) {
 	}
 
 	tool.SetTimeout(500 * time.Millisecond)
+	tool.unknownCommandPolicy = "allow"
 
 	args := map[string]any{
 		"action": "run",

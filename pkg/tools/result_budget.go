@@ -27,6 +27,10 @@ const (
 	MaxTurnResultBudgetBytes     = 128 * 1024
 
 	artifactsDirName = ".artifacts"
+
+	// Retention limits for spilled tool output files (tool-*.txt) in .artifacts/.
+	defaultArtifactMaxAge   = 7 * 24 * time.Hour
+	defaultArtifactMaxFiles = 100
 )
 
 type ctxKeyToolContextWindow struct{}
@@ -140,7 +144,57 @@ func writeToolArtifact(workspace, content string) (string, error) {
 	if err := os.WriteFile(fullPath, []byte(content), 0o600); err != nil {
 		return "", err
 	}
+	pruneToolArtifacts(dir, time.Now().UTC(), defaultArtifactMaxAge, defaultArtifactMaxFiles)
 	return filepath.ToSlash(filepath.Join(artifactsDirName, name)), nil
+}
+
+// pruneToolArtifacts removes expired or excess tool-*.txt spill files on a
+// best-effort basis so <workspace>/.artifacts/ cannot grow unbounded.
+func pruneToolArtifacts(dir string, now time.Time, maxAge time.Duration, maxFiles int) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	type artifactEntry struct {
+		path    string
+		modTime time.Time
+	}
+	var kept []artifactEntry
+	cutoff := now.Add(-maxAge)
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if !strings.HasPrefix(name, "tool-") || !strings.HasSuffix(name, ".txt") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		full := filepath.Join(dir, name)
+		if maxAge > 0 && info.ModTime().Before(cutoff) {
+			_ = os.Remove(full)
+			continue
+		}
+		kept = append(kept, artifactEntry{path: full, modTime: info.ModTime()})
+	}
+	if maxFiles <= 0 || len(kept) <= maxFiles {
+		return
+	}
+	// Sort oldest-first so excess oldest artifacts are removed.
+	for i := 0; i < len(kept)-1; i++ {
+		for j := i + 1; j < len(kept); j++ {
+			if kept[j].modTime.Before(kept[i].modTime) {
+				kept[i], kept[j] = kept[j], kept[i]
+			}
+		}
+	}
+	excess := len(kept) - maxFiles
+	for i := 0; i < excess; i++ {
+		_ = os.Remove(kept[i].path)
+	}
 }
 
 func trimUTF8Prefix(s string, maxBytes int) string {

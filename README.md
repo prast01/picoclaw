@@ -32,7 +32,7 @@
 > **Downstream fork:** This repository is a heavily customized downstream fork of
 > [Sipeed PicoClaw](https://github.com/sipeed/picoclaw). It keeps the upstream core and adds
 > fork-specific features such as curated workspace memory and the opt-in session notebook
-> context manager. Fork releases use their own version line, currently **v0.8.1**. Upstream
+> context manager. Fork releases use their own version line, currently **v0.8.2**. Upstream
 > website, download, and documentation links below refer to upstream PicoClaw; use this
 > README and the local `docs/` tree for this fork's behavior.
 
@@ -61,6 +61,8 @@
 > * **NOTE:** PicoClaw has recently merged many PRs. Recent builds may use 10-20MB RAM. Resource optimization is planned after feature stabilization.
 
 ## 📢 News
+
+2026-12-29 🚀 **v0.8.2 Released!** Telegram navigation, cron reliability, and runtime memory tuning: paginated inline nav keyboards for skills and models, cron `run` action with `jobs.json` hot-reload and anti-overlap guard, and optional `PICOCLAW_MEMORY_LIMIT_MB` / `PICOCLAW_GOGC` env knobs.
 
 2026-12-28 🚀 **v0.8.1 Released!** Hardened deletion classification and upgraded Telegram exec approvals: raised non-recursive `rm`, `rmdir`, `unlink`, and `shred` to `RiskHighRisk` (`rm -rf` stays `RiskBlocked`), upgraded Telegram approval prompts to HTML monospace cards with risk badges and `./` workspace prefix shortening, and added optional in-memory TTL `Allow` grants for `RiskUnknown` only (`tools.exec.approval_always_scope`: `"command"`/`"session"`, `tools.exec.approval_always_ttl_minutes`: default `60`).
 
@@ -521,31 +523,17 @@ For full provider configuration details, see [Providers & Models](docs/guides/pr
 
 ## 💬 Channels (Chat Apps)
 
-Talk to your PicoClaw through 19+ messaging platforms:
+This fork ships four active core channels:
 
 | Channel | Setup | Protocol | Docs |
 |---------|-------|----------|------|
 | **Telegram** | Easy (bot token) | Long polling | [Guide](docs/channels/telegram/README.md) |
 | **Discord** | Easy (bot token + intents) | WebSocket | [Guide](docs/channels/discord/README.md) |
-| **WhatsApp** | Easy (QR scan or bridge URL) | Native / Bridge | [Guide](docs/guides/chat-apps.md#whatsapp) |
-| **Weixin** | Easy (Native QR scan) | iLink API | [Guide](docs/guides/chat-apps.md#weixin) |
-| **QQ** | Easy (AppID + AppSecret) | WebSocket | [Guide](docs/channels/qq/README.md) |
-| **Slack** | Easy (bot + app token) | Socket Mode | [Guide](docs/channels/slack/README.md) |
-| **Matrix** | Medium (homeserver + token) | Sync API | [Guide](docs/channels/matrix/README.md) |
-| **Delta Chat** | Easy (account script or email/password) | JSON-RPC (email/E2EE) | [Guide](docs/channels/deltachat/README.md) |
-| **DingTalk** | Medium (client credentials) | Stream | [Guide](docs/channels/dingtalk/README.md) |
-| **Feishu / Lark** | Medium (App ID + Secret) | WebSocket/SDK | [Guide](docs/channels/feishu/README.md) |
-| **LINE** | Medium (credentials + webhook) | Webhook | [Guide](docs/channels/line/README.md) |
-| **WeCom** | Easy (QR login or manual) | WebSocket | [Guide](docs/channels/wecom/README.md) |
-| **VK** | Easy (group token) | Long Poll | [Guide](docs/channels/vk/README.md) |
-| **IRC** | Medium (server + nick) | IRC protocol | [Guide](docs/guides/chat-apps.md#irc) |
-| **OneBot** | Medium (WebSocket URL) | OneBot v11 | [Guide](docs/channels/onebot/README.md) |
-| **MQTT** | Easy (broker + agent_id) | MQTT pub/sub | [Guide](docs/channels/mqtt/README.md) |
-| **MaixCam** | Easy (enable) | TCP socket | [Guide](docs/channels/maixcam/README.md) |
+| **WhatsApp** | Easy (bridge URL) | Bridge | [Guide](docs/guides/chat-apps.md#whatsapp) |
 | **Pico** | Easy (enable) | Native protocol | Built-in |
 | **Pico Client** | Easy (WebSocket URL) | WebSocket | Built-in |
 
-> All webhook-based channels share a single Gateway HTTP server (`gateway.host`:`gateway.port`, default `127.0.0.1:18790`). Feishu uses WebSocket/SDK mode and does not use the shared HTTP server.
+> Channels that rely on HTTP callbacks share a single Gateway HTTP server (`gateway.host`:`gateway.port`, default `127.0.0.1:18790`).
 
 > Log verbosity is controlled by `gateway.log_level` (default: `warn`). Supported values: `debug`, `info`, `warn`, `error`, `fatal`. Can also be set via `PICOCLAW_LOG_LEVEL`. See [Configuration](docs/guides/configuration.md#gateway-log-level) for details.
 

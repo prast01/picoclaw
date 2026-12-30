@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestComputeResultBudget(t *testing.T) {
@@ -135,5 +136,50 @@ func TestApplyResultBudget_SpillFailureDegradesGracefully(t *testing.T) {
 	}
 	if !strings.Contains(got, "could not be saved") {
 		t.Fatalf("expected spill failure note: %q", got)
+	}
+}
+
+func TestPruneToolArtifacts_RemovesExpiredAndExcess(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now().UTC()
+
+	// Unrelated user file must never be deleted.
+	userFile := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(userFile, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Expired artifact (10 days old).
+	oldFile := filepath.Join(dir, "tool-old.txt")
+	if err := os.WriteFile(oldFile, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	oldTime := now.Add(-10 * 24 * time.Hour)
+	_ = os.Chtimes(oldFile, oldTime, oldTime)
+
+	// 4 fresh artifacts with maxFiles=2 -> keep only the 2 newest.
+	for i, name := range []string{"tool-1.txt", "tool-2.txt", "tool-3.txt", "tool-4.txt"} {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		mt := now.Add(-time.Duration(4-i) * time.Minute)
+		_ = os.Chtimes(p, mt, mt)
+	}
+
+	pruneToolArtifacts(dir, now, 7*24*time.Hour, 2)
+
+	if _, err := os.Stat(userFile); err != nil {
+		t.Fatalf("expected unrelated user file to remain: %v", err)
+	}
+	for _, removed := range []string{"tool-old.txt", "tool-1.txt", "tool-2.txt"} {
+		if _, err := os.Stat(filepath.Join(dir, removed)); !os.IsNotExist(err) {
+			t.Fatalf("expected %s to be pruned, got err=%v", removed, err)
+		}
+	}
+	for _, kept := range []string{"tool-3.txt", "tool-4.txt"} {
+		if _, err := os.Stat(filepath.Join(dir, kept)); err != nil {
+			t.Fatalf("expected %s to be kept: %v", kept, err)
+		}
 	}
 }
